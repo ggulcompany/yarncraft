@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YarnCraft</title>
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="YarnCraft">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2324364f'/%3E%3Cpath d='M7 8l9 9 9-9M7 16l9 9 9-9' fill='none' stroke='%23efe7d6' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<noscript>이 페이지는 자바스크립트가 필요합니다.</noscript>
+
+<main id="home" class="page" hidden>
+  <header class="top"><h1>내 도안</h1>
+    <a class="btn" href="#/new">새 도안</a><a class="btn line" href="#/photo">사진으로 만들기</a></header>
+  <div id="list" class="cards"></div>
+  <div id="empty" class="empty" hidden><canvas id="emptyArt" aria-hidden="true"></canvas>
+    <div><h2>첫 도안을 그려 보세요</h2><p>모눈에 색을 칠하면 실로 뜬 모습이 바로 보입니다.</p><button class="btn" id="example">예시 도안 열기</button></div></div>
+  <footer class="backup"><p>도안은 지금 쓰는 브라우저에만 저장됩니다. 방문 기록과 사이트 데이터를 지우면 함께 사라지니 가끔 백업해 두세요.</p>
+    <button class="btn line" id="backup">백업 파일 만들기</button><label class="btn line file">백업 불러오기<input type="file" id="restore" accept=".json,application/json"></label></footer>
+</main>
+
+<main id="new" class="page narrow" hidden>
+  <header class="top"><a class="ico" href="#/" aria-label="내 도안으로" data-i="back"></a><h1>새 도안</h1></header>
+  <form id="newForm">
+    <label class="lab" for="newName">이름</label><input type="text" id="newName" maxlength="60" placeholder="이름 없는 도안">
+    <div id="newFields"></div><p class="note" id="newSize"></p>
+    <button class="btn wide">그리기 시작</button>
+  </form>
+</main>
+
+<main id="photo" class="page" hidden>
+  <header class="top"><a class="ico" href="#/" aria-label="내 도안으로" data-i="back"></a><h1>사진으로 만들기</h1></header>
+  <div class="photo">
+    <div><label class="btn line file" id="photoPick">사진 고르기<input type="file" id="photoFile" accept="image/*"></label>
+      <p class="note">사진은 이 컴퓨터 안에서만 처리하고 밖으로 보내지 않습니다. 사진 파일을 끌어다 놓아도 됩니다.</p>
+      <canvas id="photoSrc" hidden></canvas><div id="photoFields" hidden></div>
+      <button class="btn wide" id="photoGo" hidden>이 도안으로 시작</button></div>
+    <div class="photoOut" id="photoOut"><p>사진을 고르면 여기에 뜬 모습이 나타납니다.</p><canvas id="photoFabric" hidden></canvas></div>
+  </div>
+</main>
+
+<main id="design" data-tab="draw" hidden>
+  <header class="top"><a class="ico" href="#/" aria-label="내 도안으로" data-i="back"></a>
+    <input type="text" id="name" maxlength="60" aria-label="도안 이름"><span id="saved" role="status"></span>
+    <button class="ico" id="undo" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" data-i="undo"></button><button class="ico" id="redo" aria-label="다시 하기" title="다시 하기 (Ctrl+Y)" data-i="redo"></button>
+    <button class="btn line wideonly" id="knitToggle"></button><button class="btn" id="export">내보내기</button></header>
+
+  <section class="draw" aria-label="그리기">
+    <div class="tools" id="tools" role="toolbar" aria-label="그리기 도구"></div>
+    <div class="scroll" id="chartBox"><div id="chartWrap"><canvas id="chart" tabindex="0" role="img" aria-label="모눈 도안. 화살표로 칸을 옮기고 스페이스로 칠합니다."></canvas><canvas id="chartHi" aria-hidden="true"></canvas></div></div>
+    <div class="palette"><div id="palette" role="group" aria-label="실 색"></div>
+      <div class="edit" id="colorEdit"><span id="curName"></span></div>
+      <div class="selbar" id="selBar" role="group" aria-label="고른 영역" hidden><button class="btn line" id="selCopy" title="Ctrl+C">복사</button><button class="btn line" id="selPaste" title="Ctrl+V">붙이기</button><button class="btn line" id="selErase" title="Delete">지우기</button></div></div>
+  </section>
+
+  <section class="fabric" aria-label="편물 보기">
+    <div class="scroll" id="fabricBox"><div id="fabricWrap"><canvas id="fabric" role="img" aria-label="실로 뜬 모습"></canvas><canvas id="fabricHi" aria-hidden="true"></canvas></div></div>
+    <div class="ctrl"><div id="repFields"></div><div class="combos" id="combos" role="group" aria-label="색 조합"></div></div>
+  </section>
+
+  <div class="side">
+    <section class="size"><h2>크기</h2><div id="sizeFields"></div><p class="note" id="flatNote"></p><p class="note" id="oneSize"></p></section>
+  </div>
+
+  <section class="knit" aria-label="뜨기"><div class="in">
+    <p><span class="rowno" id="rowno"></span> <span id="rowof"></span></p><div class="prog"><i id="prog"></i></div>
+    <div class="scroll" id="rowBox"><canvas id="rowChart" role="img" aria-label="지금 뜰 단과 앞뒤 단"></canvas></div>
+    <p id="dir"></p><div id="runs" class="runs"></div></div>
+    <div class="knitbtns"><button class="btn line" id="prevRow">이전 단</button><button class="btn" id="nextRow"></button></div>
+  </section>
+
+  <nav id="tabs" aria-label="도안 화면"></nav>
+</main>
+
+<dialog id="outDlg" aria-labelledby="outT"><form method="dialog"><h2 id="outT">내보내기</h2>
+  <button type="button" class="btn wide" id="outPrint">인쇄하거나 PDF로 저장</button>
+  <label class="tick"><input type="checkbox" id="outRows" checked> 단마다 뜨는 순서도 넣기</label>
+  <p class="note">인쇄 창의 프린터 목록에서 “PDF로 저장”을 고르면 파일이 됩니다.</p>
+  <div class="row"><button type="button" class="btn line" id="outChart">도안 그림 저장</button><button type="button" class="btn line" id="outFabric">편물 그림 저장</button></div>
+  <button class="btn line wide" value="">닫기</button></form></dialog>
+
+<dialog id="colorDlg" aria-labelledby="colorT"><form method="dialog"><h2 id="colorT"></h2>
+  <div class="pick"><input type="color" id="hex" aria-label="색 직접 고르기"><label for="hexText">색 번호</label><input type="text" id="hexText" maxlength="7" required pattern="#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})" title="#24405f 같은 색 번호" spellcheck="false" autocomplete="off"></div>
+  <p class="note">왼쪽 색 칸을 누르면 원하는 색을 직접 고를 수 있습니다.</p>
+  <div id="swatches" role="group" aria-label="실 색 견본"></div>
+  <label class="lab" for="cname">실 이름</label><input type="text" id="cname" maxlength="30" autocomplete="off">
+  <div class="row"><button type="button" class="btn line" id="colorNo">취소</button><button class="btn" value="ok" id="colorOk"></button></div></form></dialog>
+
+<dialog id="comboDlg" aria-labelledby="comboT"><form method="dialog"><h2 id="comboT">색 조합 추가</h2>
+  <p class="note">지금 도안의 색으로 시작합니다. 색을 누르면 바꿀 수 있고, 여기서 바꿔도 도안의 색은 그대로입니다.</p>
+  <div id="chips" role="group" aria-label="조합에 넣을 색"></div>
+  <label class="lab" for="comboName">조합 이름</label><input type="text" id="comboName" maxlength="20" autocomplete="off">
+  <div class="row"><button type="button" class="btn line" id="comboNo">취소</button><button class="btn" value="ok">저장</button></div>
+  <button type="button" class="btn line wide" id="comboReset">지운 기본 조합 되살리기</button></form></dialog>
+
+<dialog id="askDlg" aria-labelledby="askT"><form method="dialog"><h2 id="askT"></h2><p id="askP"></p>
+  <div class="row"><button class="btn line" value="">취소</button><button class="btn danger" value="ok" id="askOk"></button></div></form></dialog>
+
+<div id="toast" role="status"></div>
+<div id="print"></div>
+<script src="core.js"></script><script src="render.js"></script><script src="app.js"></script>
+</body>
+</html>
