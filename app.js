@@ -5,7 +5,7 @@
   const cm = n => n.toFixed(1).replace(/\.0$/, "");
   const dot = hex => `<i class="dot" style="background:${hex}"></i>`;
   const ICON = {
-    pen: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', fill: '<path d="M5 12l7-7 7 7-7 7zM5 12h14M20 17v2"/>', pick: '<path d="M14 6l4 4M12 8l4 4-8 8H4v-4zM15 5l2-2 4 4-2 2"/>', hand: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+    pen: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', pick: '<path d="M14 6l4 4M12 8l4 4-8 8H4v-4zM15 5l2-2 4 4-2 2"/>', hand: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
     select: '<path d="M4 8V4h4M11 4h3M17 4h3v4M20 11v3M20 17v3h-4M13 20h-3M7 20H4v-4M4 13v-2"/>',
     mirror: '<path d="M12 3v18M9 7L3 17h6zM15 7l6 10h-6z"/>', in: '<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6M10 7v6"/>', out: '<circle cx="10" cy="10" r="6"/><path d="M15 15l5 5M7 10h6"/>',
     left: '<path d="M19 12H5M11 6l-6 6 6 6"/>', right: '<path d="M5 12h14M13 6l6 6-6 6"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
@@ -210,7 +210,7 @@
   $("name").onchange = () => { D.name = $("name").value.trim() || "이름 없는 도안"; $("name").value = D.name; document.title = `${D.name} - YarnCraft`; changed(); };
   $("undo").onclick = () => travel(undo, redo); $("redo").onclick = () => travel(redo, undo);
 
-  const TOOLS = [["pen", "연필", "B"], ["fill", "채우기", "F"], ["pick", "색 집기", "I"], ["select", "영역", "S"], ["hand", "화면 이동", "H"], ["mirror", "좌우 대칭", "M"], ["in", "크게", "+"], ["out", "작게", "-"], ["left", "왼쪽 밀기"], ["right", "오른쪽 밀기"], ["up", "위로 밀기"], ["down", "아래 밀기"]];
+  const TOOLS = [["pen", "연필", "B"], ["pick", "색 집기", "I"], ["select", "영역", "S"], ["hand", "화면 이동", "H"], ["mirror", "좌우 대칭", "M"], ["in", "크게", "+"], ["out", "작게", "-"], ["left", "왼쪽 밀기"], ["right", "오른쪽 밀기"], ["up", "위로 밀기"], ["down", "아래 밀기"]];
   $("tools").innerHTML = TOOLS.map(([k, n, key]) => `<button data-tool="${k}" title="${n}${key ? ` (${key})` : ""}">${svg(k)}${n}</button>`).join("");
   $("tools").onclick = e => { const b = e.target.closest("button"); if (b) useTool(b.dataset.tool); };
   function useTool(k) {
@@ -232,15 +232,12 @@
       patchCells([q, y, q, y]);
     }
   }
-  function act(x, y) { // 채우기와 색 집기
+  function pickAt(x, y) { // 색 집기
     if (x < 0 || y < 0 || x >= D.w || y >= D.h) return;
-    if (tool === "pick") { cur = D.c[y * D.w + x]; tool = "pen"; return draw(); }
-    const before = snap(); let hit = false;
-    for (const q of cells(x)) hit = Core.fill(D, q, y, cur) || hit;
-    if (hit) { remember(before); changed(); repaint(before.c); }
+    cur = D.c[y * D.w + x]; tool = "pen"; draw();
   }
 
-  // ---------- 영역: 복사, 붙이기, 지우기 ----------
+  // ---------- 영역: 옮기기, 복사, 붙이기, 채우기 ----------
   // sel: 고른 영역. float: 방금 붙였거나 들어 올린 조각. 다른 것을 고치기 전까지 끌어서 옮길 수 있다.
   // clip에는 색도 함께 담아 다른 도안에도 붙일 수 있다.
   let sel = null, float = null, clip = null, drag = null;
@@ -249,12 +246,14 @@
   function copySel() { if (!sel) return; clip = { ...Core.crop(D, visible(sel)), pal: D.pal.map(q => ({ ...q })), from: { ...visible(sel) } }; toast(`${clip.w}코 × ${clip.h}단을 복사했습니다.`); draw(); }
   // 붙인 조각이 도안 밖으로 걸쳐 있으면 안쪽만 다룬다
   function visible(r) { const x = Math.max(0, r.x), y = Math.max(0, r.y); return { x, y, w: Math.min(D.w, r.x + r.w) - x, h: Math.min(D.h, r.y + r.h) - y }; }
-  function eraseSel() {
-    if (!sel) return;
-    const r = visible(sel), bg = Core.background(D, r), old = D.c, next = Core.stamp(D, Core.make(r.w, r.h, () => bg), r.x, r.y).c;
-    if (next.every((v, i) => v === old[i])) return toast("고른 곳은 이미 배경색입니다.");
-    remember(); D.c = next; changed(); repaint(old); toast(`둘레의 배경색(${D.pal[bg].name})으로 지웠습니다.`);
+  function paintSel(color, done, same) {
+    const r = visible(sel), old = D.c, next = Core.stamp(D, Core.make(r.w, r.h, () => color), r.x, r.y).c;
+    if (next.every((v, i) => v === old[i])) return toast(same);
+    remember(); D.c = next; changed(); repaint(old); toast(done);
   }
+  // 채우기 단추는 팔레트에서 고른 색, Delete 키는 둘레의 배경색을 쓴다
+  function fillSel() { if (sel) paintSel(cur, `고른 색(${D.pal[cur].name})으로 채웠습니다.`, "고른 곳은 이미 이 색입니다."); }
+  function eraseSel() { if (!sel) return; const bg = Core.background(D, visible(sel)); paintSel(bg, `둘레의 배경색(${D.pal[bg].name})으로 지웠습니다.`, "고른 곳은 이미 배경색입니다."); }
   function pasteClip() {
     if (!clip || drag || stroke) return;
     remember();
@@ -272,7 +271,7 @@
     if (tool !== "select") tool = "select";
     moveFloat(x, y); toast("붙인 조각을 끌어서 옮길 수 있습니다.");
   }
-  // 고른 영역을 옮길 수 있게 들어 올린다. 떠난 자리는 지울 때와 같은 배경색이 된다.
+  // 고른 영역을 옮길 수 있게 들어 올린다. 떠난 자리는 Delete로 지울 때와 같은 배경색이 된다.
   function lift() {
     const r = visible(sel), bg = Core.background(D, r), piece = Core.crop(D, r);
     remember(); sel = r;
@@ -294,7 +293,7 @@
     if (!drag.moved && a === c && b === d) return;
     drag.moved = true; sel = { x: Math.min(a, c), y: Math.min(b, d), w: Math.abs(a - c) + 1, h: Math.abs(b - d) + 1 }; lite();
   }
-  $("selCopy").onclick = copySel; $("selPaste").onclick = pasteClip; $("selErase").onclick = eraseSel;
+  $("selCopy").onclick = copySel; $("selPaste").onclick = pasteClip; $("selFill").onclick = fillSel;
 
   const at = e => { const r = $("chart").getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / geo.cw), D.h - 1 - Math.floor((e.clientY - r.top) / geo.ch)]; };
   function endStroke() { if (drag) { if (drag.move && !float) sel = null; drag = null; return lite(); } if (!stroke) return; const s = stroke; stroke = null; if (s.hit) { remember(s.before); changed(); } lite(); }
@@ -308,7 +307,7 @@
       else { drag = { id: e.pointerId, start: clampCell(p), moved: false }; sel = null; float = null; lite(); }
       return;
     }
-    if (tool !== "pen") return act(...p);
+    if (tool === "pick") return pickAt(...p);
     chart.setPointerCapture(e.pointerId);
     stroke = { id: e.pointerId, before: snap(), last: p, hit: false }; paint(...p); lite();
   };
@@ -340,7 +339,7 @@
     if (sel) return; // 고른 영역은 아래에서 화살표로 옮긴다
     const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
     if (m && !e.ctrlKey && !e.metaKey) { e.preventDefault(); cursor = cursor ? [clamp(cursor[0] + m[0], 0, D.w - 1), clamp(cursor[1] + m[1], 0, D.h - 1)] : [0, 0]; lite(); }
-    else if (e.key === " " && cursor && tool !== "select") { e.preventDefault(); if (tool === "fill" || tool === "pick") act(...cursor); else { stroke = { before: snap(), hit: false }; paint(...cursor); endStroke(); } }
+    else if (e.key === " " && cursor && tool !== "select") { e.preventDefault(); if (tool === "pick") pickAt(...cursor); else { stroke = { before: snap(), hit: false }; paint(...cursor); endStroke(); } }
   };
   addEventListener("keydown", e => {
     if (!D || document.querySelector("dialog[open]") || /^(text|number)$/.test(e.target.type)) return;
@@ -356,7 +355,8 @@
     if (mv) { e.preventDefault(); if (!float) lift(); return moveFloat(sel.x + mv[0], sel.y + mv[1]); }
     if ((k === "delete" || k === "backspace") && sel) { e.preventDefault(); return eraseSel(); }
     if (k === "escape" && sel) { sel = null; float = null; drag = null; return lite(); }
-    const t = { s: "select", b: "pen", f: "fill", i: "pick", h: "hand", m: "mirror", "+": "in", "=": "in", "-": "out" }[k];
+    if (k === "f" && sel) return fillSel();
+    const t = { s: "select", b: "pen", i: "pick", h: "hand", m: "mirror", "+": "in", "=": "in", "-": "out" }[k];
     if (t) useTool(t); else if (/^[1-9]$/.test(k) && +k <= D.pal.length) { cur = +k - 1; lite(); }
   });
 
@@ -486,6 +486,37 @@
     if (await ask("처음부터 다시 뜰까요?", "뜬 단 기록이 1단으로 돌아갑니다. 도안은 그대로입니다.", "다시 뜨기")) step(-D.done);
   };
 
+  // ---------- 도안과 편물의 너비 ----------
+  // split: 도안이 차지하는 비율(0~1). 없으면 처음 크기. 모든 도안에서 함께 쓴다.
+  const SPLIT_KEY = "yarncraft:split", SIDE = 300, MIN_L = 300, MIN_R = 230;
+  let split = parseFloat(localStorage.getItem(SPLIT_KEY)) || null;
+  function applySplit() {
+    const s = $("design").style, room = innerWidth - SIDE;
+    if (split === null) { s.removeProperty("--left"); s.removeProperty("--right"); }
+    else { const v = clamp(split, MIN_L / room, 1 - MIN_R / room); s.setProperty("--left", v * 100 + "fr"); s.setProperty("--right", (1 - v) * 100 + "fr"); }
+    $("split").setAttribute("aria-valuenow", Math.round((split ?? 1.15 / 2.15) * 100));
+  }
+  // 창을 줄여 좁게 보여 주더라도 정해 둔 비율은 남긴다
+  function setSplit(v) {
+    const room = innerWidth - SIDE; split = v === null ? null : clamp(v, MIN_L / room, 1 - MIN_R / room); applySplit();
+    if (spent < 40) draw(); // 그리는 데 오래 걸리는 도안은 멈췄을 때 ResizeObserver가 다시 그린다
+  }
+  function keepSplit() { try { split === null ? localStorage.removeItem(SPLIT_KEY) : localStorage.setItem(SPLIT_KEY, split); } catch { /* 저장하지 못해도 지금 화면에는 적용된다 */ } }
+  let grab = null; // 누른 곳과 경계의 거리
+  const bar = $("split"), edge = () => bar.parentElement.getBoundingClientRect().left;
+  bar.onpointerdown = e => { if (e.button) return; bar.setPointerCapture(e.pointerId); grab = { id: e.pointerId, off: e.clientX - edge(), x: e.clientX, moved: false }; bar.classList.add("on"); };
+  bar.onpointermove = e => {
+    if (!grab || grab.id !== e.pointerId || (!grab.moved && Math.abs(e.clientX - grab.x) < 3)) return;
+    grab.moved = true; setSplit((e.clientX - grab.off) / (innerWidth - SIDE));
+  };
+  bar.onpointerup = bar.onpointercancel = bar.onlostpointercapture = () => { if (!grab) return; if (grab.moved) { keepSplit(); draw(); } grab = null; bar.classList.remove("on"); };
+  bar.ondblclick = () => { setSplit(null); keepSplit(); draw(); };
+  bar.onkeydown = e => {
+    const n = { ArrowLeft: -.02, ArrowRight: .02 }[e.key]; if (!n) return;
+    e.preventDefault(); e.stopPropagation(); setSplit(edge() / (innerWidth - SIDE) + n); keepSplit();
+  };
+  addEventListener("resize", applySplit);
+
   // ---------- 화면 갱신 ----------
   // draw: 모두 다시 그린다. lite: 바뀐 칸과 버튼, 표시만 고친다. 둘 다 한 프레임에 한 번이다.
   let raf = 0, full = false, area = null; // area: 편물에서 아직 고치지 않은 칸 범위
@@ -558,20 +589,21 @@
     geo = { d, cw, ch, right, bottom };
     Draw.chart(chart, D, D.pal, geo);
   }
+  let spent = 0; // 마지막으로 모두 그리는 데 걸린 시간(ms)
   function render() {
-    full = false; area = null;
+    const t0 = performance.now(); full = false; area = null;
     if (seen("chartBox")) drawChart();
     if (seen("fabricBox")) drawFabric();
-    ui(); marks();
+    ui(); marks(); spent = performance.now() - t0;
   }
   function ui() {
     const t = tab(); chart.classList.toggle("pan", tool === "hand"); if (!sel) chart.classList.remove("move");
     $("undo").disabled = !undo.length; $("redo").disabled = !redo.length;
-    document.querySelectorAll("#tools button").forEach(b => { const k = b.dataset.tool; if (k === "mirror") b.setAttribute("aria-pressed", mirror); else if (TOOLS.findIndex(x => x[0] === k) < 5) b.setAttribute("aria-pressed", tool === k); });
+    document.querySelectorAll("#tools button").forEach(b => { const k = b.dataset.tool; if (k === "mirror") b.setAttribute("aria-pressed", mirror); else if (TOOLS.findIndex(x => x[0] === k) < 4) b.setAttribute("aria-pressed", tool === k); });
     $("palette").innerHTML = D.pal.map((q, i) => `<button data-c="${i}" style="background:${q.hex}" aria-pressed="${i === cur}" aria-label="${esc(q.name)}" title="${esc(q.name)}"></button>`).join("") + (D.pal.length < Core.MAX_COLORS ? '<button class="add" aria-label="색 추가" title="색 추가">+</button>' : "") + `<button class="mod" aria-label="고른 색 바꾸기" title="고른 색 바꾸기 (색을 두 번 눌러도 됩니다)">${svg("pen")}</button><button class="mod" id="dropColor" aria-label="고른 색 지우기" title="고른 색 지우기"${D.pal.length < 2 ? " disabled" : ""}>${svg("trash")}</button>`;
     $("curName").textContent = D.pal[cur].name;
     syncRep();
-    $("selBar").hidden = tool !== "select"; $("colorEdit").hidden = tool === "select"; $("selCopy").disabled = $("selErase").disabled = !sel; $("selPaste").disabled = !clip;
+    $("selBar").hidden = tool !== "select"; $("colorEdit").hidden = tool === "select"; $("selCopy").disabled = $("selFill").disabled = !sel; $("selPaste").disabled = !clip;
     document.querySelectorAll("#combos [data-n]").forEach(b => b.setAttribute("aria-pressed", combos[b.dataset.n].pal.every((q, i) => D.pal[i]?.hex === q.hex)));
     if (t === "knit") drawKnit(); else { syncSize(); $("flatNote").textContent = D.flat ? "평면뜨기: 앞뒤로 뒤집으며 뜹니다. 홀수 단은 오른쪽부터, 짝수 단은 왼쪽부터 읽습니다. 뜨기 화면과 인쇄에 적용됩니다." : "원통뜨기: 겉면만 보며 돌려 뜹니다. 모든 단을 오른쪽부터 읽습니다. 뜨기 화면과 인쇄에 적용됩니다."; const s = Core.size(D); $("oneSize").textContent = sizeText(D) + (D.rx * D.ry > 1 ? ` 반복한 전체는 ${s.st}코 × ${s.rows}단, 약 ${cm(s.cmW)} × ${cm(s.cmH)}cm입니다.` : ""); }
   }
@@ -627,5 +659,5 @@
   let rz; const ro = new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => { if (D) draw(); }, 80); });
   addEventListener("resize", () => { if (!D && !$("photo").hidden) { clearTimeout(photoT); photoT = setTimeout(photo, 80); } });
   for (const id of ["chartBox", "fabricBox", "rowBox"]) ro.observe($(id));
-  route();
+  applySplit(); route();
 })();

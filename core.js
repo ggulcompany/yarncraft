@@ -15,18 +15,6 @@ const Core = (() => {
   // 무늬를 밀면 넘어간 부분은 반대쪽으로 돌아온다.
   const shift = (p, dx, dy) => make(p.w, p.h, (x, y) => p.c[mod(y - dy, p.h) * p.w + mod(x - dx, p.w)]);
 
-  function fill(p, x, y, color) {
-    const old = p.c[y * p.w + x];
-    if (old === color) return false;
-    const st = [[x, y]];
-    while (st.length) {
-      const [a, b] = st.pop();
-      if (a < 0 || b < 0 || a >= p.w || b >= p.h || p.c[b * p.w + a] !== old) continue;
-      p.c[b * p.w + a] = color;
-      st.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]);
-    }
-    return true;
-  }
   // 영역 {x, y, w, h}. y는 아래쪽 단이다.
   const crop = (p, r) => make(r.w, r.h, (x, y) => p.c[(r.y + y) * p.w + r.x + x]);
   // 조각을 왼쪽 아래가 (x, y)에 오게 얹는다. 도안 밖으로 나간 칸은 버린다.
@@ -133,6 +121,6 @@ const Core = (() => {
     return 0;
   });
 
-  return { MAX, MAX_COLORS, clamp, mod, make, resize, shift, crop, stamp, background, fill, dropColor, runs, isBack, size, toJSON, fromJSON, quantize, photoSize, example };
+  return { MAX, MAX_COLORS, clamp, mod, make, resize, shift, crop, stamp, background, dropColor, runs, isBack, size, toJSON, fromJSON, quantize, photoSize, example };
 })();
 if (typeof module !== "undefined") module.exports = Core;

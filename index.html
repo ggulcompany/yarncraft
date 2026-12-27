@@ -52,10 +52,11 @@
     <div class="scroll" id="chartBox"><div id="chartWrap"><canvas id="chart" tabindex="0" role="img" aria-label="모눈 도안. 화살표로 칸을 옮기고 스페이스로 칠합니다."></canvas><canvas id="chartHi" aria-hidden="true"></canvas></div></div>
     <div class="palette"><div id="palette" role="group" aria-label="실 색"></div>
       <div class="edit" id="colorEdit"><span id="curName"></span></div>
-      <div class="selbar" id="selBar" role="group" aria-label="고른 영역" hidden><button class="btn line" id="selCopy" title="Ctrl+C">복사</button><button class="btn line" id="selPaste" title="Ctrl+V">붙이기</button><button class="btn line" id="selErase" title="Delete">지우기</button></div></div>
+      <div class="selbar" id="selBar" role="group" aria-label="고른 영역" hidden><button class="btn line" id="selCopy" title="Ctrl+C">복사</button><button class="btn line" id="selPaste" title="Ctrl+V">붙이기</button><button class="btn line" id="selFill" title="고른 색으로 채우기 (F)">채우기</button></div></div>
   </section>
 
   <section class="fabric" aria-label="편물 보기">
+    <div id="split" role="separator" aria-orientation="vertical" tabindex="0" aria-label="도안과 편물의 너비" title="좌우로 끌어 너비를 바꿉니다. 두 번 누르면 처음 크기로 돌아갑니다."></div>
     <div class="scroll" id="fabricBox"><div id="fabricWrap"><canvas id="fabric" role="img" aria-label="실로 뜬 모습"></canvas><canvas id="fabricHi" aria-hidden="true"></canvas></div></div>
     <div class="ctrl"><div id="repFields"></div><div class="combos" id="combos" role="group" aria-label="색 조합"></div></div>
   </section>
